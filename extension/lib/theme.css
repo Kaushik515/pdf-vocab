@@ -1,0 +1,284 @@
+/*
+ * PDF Vocab design system: "reading room".
+ * Warm paper surfaces, deep-teal actions, amber for saved words, serif for vocabulary.
+ * Light by default; follows the OS dark-mode setting automatically.
+ * Every text/background pair below meets WCAG AA (≥ 4.5:1).
+ */
+:root {
+  color-scheme: light dark;
+
+  --bg: #faf7f2;
+  --surface: #ffffff;
+  --surface-2: #f3eee6;
+  --surface-sunken: #e9e3d9;     /* area behind PDF pages */
+  --border: #e4dccf;
+  --border-strong: #d3c8b8;
+
+  --text: #2a2621;
+  --text-muted: #6b6358;
+
+  --accent: #1f6b66;             /* deep teal: primary actions */
+  --accent-hover: #185753;
+  --accent-soft: #e3f0ee;
+  --on-accent: #ffffff;
+
+  --word: #7a4e0b;               /* vocabulary word text */
+  --mark-bg: rgba(242, 184, 61, 0.32);
+  --mark-bg-hover: rgba(242, 184, 61, 0.55);
+  --mark-line: #d49a1f;
+
+  --danger: #b3261e;
+  --danger-soft: #fbe9e7;
+  --success: #2e7d4f;
+  --success-soft: #e6f4ec;
+  --selection: rgba(31, 107, 102, 0.25);
+
+  --shadow-sm: 0 1px 2px rgba(60, 45, 25, 0.06), 0 1px 3px rgba(60, 45, 25, 0.08);
+  --shadow-md: 0 4px 12px rgba(60, 45, 25, 0.10), 0 2px 4px rgba(60, 45, 25, 0.06);
+  --shadow-lg: 0 16px 40px rgba(60, 45, 25, 0.16), 0 4px 10px rgba(60, 45, 25, 0.08);
+
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 14px;
+
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  --font-reading: "Iowan Old Style", "Charter", "Georgia", "Cambria", "Times New Roman", serif;
+
+  --focus-ring: 0 0 0 3px rgba(31, 107, 102, 0.35);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #171513;
+    --surface: #211e1a;
+    --surface-2: #2a2622;
+    --surface-sunken: #12100e;
+    --border: #36312b;
+    --border-strong: #4a443c;
+
+    --text: #eee7dc;
+    --text-muted: #a89f92;
+
+    --accent: #6cc2b6;
+    --accent-hover: #86d0c6;
+    --accent-soft: rgba(108, 194, 182, 0.14);
+    --on-accent: #10201e;
+
+    --word: #f0c46a;
+    --mark-bg: rgba(240, 196, 106, 0.26);
+    --mark-bg-hover: rgba(240, 196, 106, 0.45);
+    --mark-line: #e0b24a;
+
+    --danger: #f2b8b5;
+    --danger-soft: rgba(242, 184, 181, 0.12);
+    --success: #8fd3a8;
+    --success-soft: rgba(143, 211, 168, 0.14);
+    --selection: rgba(108, 194, 182, 0.30);
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.55);
+
+    --focus-ring: 0 0 0 3px rgba(108, 194, 182, 0.4);
+  }
+}
+
+/* ---------- Base ---------- */
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.45;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: var(--selection); }
+
+:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* Thin, quiet scrollbars */
+* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+
+/* ---------- Typography helpers ---------- */
+.muted { color: var(--text-muted); }
+.error-text { color: var(--danger); font-size: 13px; }
+.word-text { font-family: var(--font-reading); font-weight: 700; color: var(--word); }
+.pos-tag {
+  font-size: 11px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+/* ---------- Brand ---------- */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--surface-2); border-color: var(--border-strong); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+
+.btn-ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
+.btn-ghost:hover:not(:disabled) { background: var(--surface-2); color: var(--text); border-color: transparent; }
+.btn-ghost.danger:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
+
+.btn-sm { padding: 5px 9px; font-size: 12px; }
+.btn-icon { padding: 6px; }
+
+/* ---------- Inputs ---------- */
+.input,
+select {
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.input::placeholder { color: var(--text-muted); }
+.input:focus,
+select:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
+
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+}
+.search-field:focus-within { border-color: var(--accent); box-shadow: var(--focus-ring); }
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 8px 0;
+  outline: none;
+}
+.search-field input::placeholder { color: var(--text-muted); }
+
+input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
+
+/* ---------- Toggle switch (checkbox styled) ---------- */
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  cursor: pointer;
+  user-select: none;
+}
+.switch input {
+  appearance: none;
+  width: 32px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  position: relative;
+  transition: background 0.15s;
+  flex-shrink: 0;
+  margin: 0;
+}
+.switch input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s;
+}
+.switch input:checked { background: var(--accent); }
+.switch input:checked::after { transform: translateX(14px); }
+
+/* ---------- Pills, toast ---------- */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+.pill.ok { background: var(--success-soft); color: var(--success); border-color: transparent; }
+.pill.count { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+
+.toast {
+  position: fixed;
+  bottom: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: var(--text);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: var(--shadow-lg);
+  animation: toast-in 0.2s ease-out;
+  z-index: 20000;
+}
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 6px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

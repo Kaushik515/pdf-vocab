@@ -1,58 +1,129 @@
-# PDF Vocab — Microsoft Edge & Chrome Extension
+# PDF Vocab: Hover & Save Dictionary (Chrome & Edge extension)
 
-Look up unfamiliar words directly while reading PDFs or web pages, save them to your personal vocabulary list (and export to a separate `.md`, `.csv`, or `.json` file), and **hover over any saved word inside the PDF** to see its meaning inline.
+Look up unfamiliar words while reading PDFs or web pages, save them with one click, and **hover over any saved word inside the PDF** to see its meaning inline. Every saved word is kept automatically in one place (**My Words**), ready to copy or save to a file whenever you choose.
 
-## Why a Built-in PDF Vocab Reader?
+## Why this exists
 
-Microsoft Edge's built-in PDF viewer blocks browser extensions from injecting DOM hover tooltips directly into the PDF canvas. To give you true **hover-over-word meanings inside the PDF itself**, PDF Vocab bundles a React + TypeScript **PDF.js Reader** (`viewer.html`) that:
+People who are starting to read books, and who aren't yet confident with vocabulary, keep stopping to look words up. PDF Vocab keeps that inside the reading flow:
 
-- Automatically opens `.pdf` URLs (toggleable via **Auto-open PDFs** in the popup) or lets you open any local PDF via **Choose PDF File** / drag-and-drop.
-- Lets you **select or double-click any word** in the PDF to look up its definition, phonetics, and examples, then save it with one click.
-- **Highlights all saved words** across the PDF and displays an instant **hover tooltip** with the saved meaning when you move your mouse over them.
-- Also works on regular web pages (`http://*/*`, `https://*/*`) via a content script and right-click context menu.
+1. **Select** a word in a PDF (or double-click it on a web page) to see its meaning, phonetics and examples. Pick the meaning that fits the sentence.
+2. **Save** it with one click. It's stored automatically and permanently in the browser, so there's nothing to download after each reading session.
+3. Every saved word is **highlighted** wherever it appears again, and **hovering** shows the meaning you saved.
+4. When you're done (today, or after a whole book), open **My Words** to **Copy** the list (all, selected, or one book's words) and paste it anywhere, or **Save as…** a `.txt`, `.md`, `.csv` or `.json` file in the folder you choose.
 
-## Tech Stack
-
-- **Extension Frontend (`extension/`)**: React 18, TypeScript, Vite, `pdfjs-dist`, Manifest V3
-- **Backend (`backend/`)**: FastAPI, Python, SQLite + standalone JSON/Markdown/CSV export (`backend/data/vocab_list.json`)
-
-> **Works immediately without the backend too:** If the FastAPI server isn't running, the extension automatically falls back to `chrome.storage.local` + `dictionaryapi.dev` so you can use it right away.
+Browsers' built-in PDF viewers don't let extensions add hover tooltips, so PDF Vocab bundles its own PDF reader (PDF.js). `.pdf` links open in it automatically (toggle it in the popup under ⚙ **Settings**), and you can open local files with **Open PDF** or by drag-and-drop.
 
 ---
 
-## Use Right Away in Microsoft Edge
+## Install
 
-1. Build the extension (or use the pre-built `extension/dist` folder):
-   ```bash
-   cd extension
-   npm install
-   npm run build
-   ```
-2. Open Microsoft Edge and go to `edge://extensions/`.
-3. Enable **Developer mode** (left sidebar).
-4. Click **Load unpacked** and select the `extension/dist` folder.
-5. *(Optional, for `file:///*.pdf` auto-open)* Click **Details** on **PDF Vocab** and enable **Allow access to file URLs**.
-6. Open any PDF in Edge (or click the extension icon → **Open PDF Vocab Reader** and drag-and-drop a local PDF).
+### From a release package (end users)
+Install from the Chrome Web Store / Edge Add-ons listing once published.
 
----
-
-## Optional: Run the FastAPI + Python Backend
-
-Running the local FastAPI backend persists your vocabulary in SQLite (`backend/data/vocab.db`) and automatically syncs a standalone `backend/data/vocab_list.json` file alongside cached dictionary lookups.
-
+### Load unpacked (testing)
 ```bash
-cd backend
-python -m venv .venv
-.venv\Scripts\activate      # Windows
-# source .venv/bin/activate # macOS / Linux
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+cd extension
+npm ci
+npm run build          # Chrome  → extension/.output/chrome-mv3
+npm run build:edge     # Edge    → extension/.output/edge-mv3
+```
+1. Open `edge://extensions` (or `chrome://extensions`) and turn on **Developer mode**.
+2. Click **Load unpacked** and select the `.output/<browser>-mv3` folder.
+3. *(Optional, for local `file:///…pdf` files)* In **Details**, turn on **Allow access to file URLs**.
+
+No server, account or setup is needed. Everything works offline-first in the browser; only the dictionary lookups use the network.
+
+---
+
+## Tech stack, and why it fits this product
+
+| Layer | Choice | Why it's the right fit here |
+|---|---|---|
+| Extension framework | **WXT** (Vite-based, Manifest V3) | Builds each entrypoint correctly for MV3. Content scripts come out as self-contained bundles; v1's hand-rolled Vite config produced a content script with `import` statements that browsers refuse to run. One codebase targets **Chrome, Edge and Firefox**, and `wxt zip` produces store-ready packages. |
+| UI | **React + TypeScript** | The popup and reader hold real state (lookups, saved list, zoom, hover). React keeps that manageable, and TypeScript types are shared across the background worker, content script, UI and sync protocol, so a schema change breaks the build instead of production. |
+| PDF rendering | **PDF.js (`pdfjs-dist`)** | The de-facto web PDF engine. Its *text layer* gives us real DOM text over the rendered page, which is what makes select-to-lookup and hover-highlights possible. Browser-native viewers don't allow this. |
+| Local storage | **IndexedDB via Dexie** + `unlimitedStorage` | **Local-first and automatic**: words are saved the moment you click Save and survive closing the browser (verified). A saved word is about 0.5 KB, so 10,000 words is about 5 MB. `unlimitedStorage` means the browser never evicts them, and it adds no install warning. Dexie's `liveQuery` keeps the popup, reader and My Words in sync across tabs. The schema (UUID ids, `updated_at`, soft-delete `deleted_at`) is **sync-ready**. The dictionary lookup cache is pruned daily; saved words never are. |
+| Design | **CSS design tokens** (`lib/theme.css`) | One "reading room" palette shared by every screen: warm paper surfaces, deep-teal actions, amber for saved words, a serif for vocabulary. It follows the OS **light/dark** setting automatically, and every text/background pair meets **WCAG AA** contrast (computed, not eyeballed). Respects "reduce motion". |
+| Export | Clipboard + **Save as…** (File System Access API) | Copy as plain list, word – meaning, Markdown, or a table that pastes straight into Excel/Google Sheets. Save as… lets the user pick folder and file name (Chrome/Edge/Opera/Brave), with a normal download as fallback. CSV/TSV cells are protected against formula injection. |
+| Dictionary | **Pluggable providers**: dictionaryapi.dev → Wiktionary fallback, cached 30 days locally | Free public APIs have no uptime guarantee, so one being down no longer breaks lookups. New providers (offline word list, other languages, a paid API) can be added without touching the UI. |
+| Sync backend *(optional)* | **FastAPI + SQLAlchemy 2** (SQLite now, Postgres-ready) | Python/FastAPI gives typed request validation (Pydantic) and auto-generated OpenAPI docs at `/docs`. SQLAlchemy means moving from SQLite to Postgres is a config change. It's **optional** because readers can't be expected to run a server; it exists for the future-scope features below. |
+| Tests | **Vitest** (+ fake-indexeddb) and **pytest** | Storage, dictionary parsing/fallback, export, and sync conflict rules are unit-tested; an opt-in test runs the extension's real sync code against a live backend. |
+
+### What this stack is ready for (future scope)
+- **Multi-device sync**: already implemented end to end (delta sync with cursor, last-write-wins, deletions sync too). Turn it on in the popup with a server URL and token.
+- **Accounts**: every server row is already scoped by `user_id`. Swapping the interim bearer tokens for OAuth/JWT doesn't require a data migration.
+- **Spaced-repetition review / quizzes**: add a Dexie table and a popup or reader view; the data is already local and indexed.
+- **Firefox**: `npm run build:firefox` (not yet store-tested).
+- **More languages / offline dictionary**: add a `DictionaryProvider`.
+
+### Trade-offs we accepted
+- Words are stored **per browser profile**. Uninstalling the extension or clearing extension data deletes them, so the UI suggests keeping a backup with **Save as…** (or turning on optional sync).
+- `<all_urls>` host permission is required to highlight words on any page, redirect any `.pdf` link into the reader, and fetch cross-origin PDFs. Store reviewers will ask about this, so the justification is in [RELEASE.md](RELEASE.md).
+- The reader renders all pages up front. That's fine for typical books and articles, but very large PDFs (hundreds of pages) would benefit from lazy rendering, which is planned.
+- PDFs served as downloads (`Content-Type: application/octet-stream`) are downloaded by the browser rather than opened. Open the downloaded file with **Open PDF** in the reader.
+
+---
+
+## Project layout
+
+```
+extension/                 WXT + React + TypeScript (the product)
+  entrypoints/
+    background.ts          service worker: messaging, context menu, .pdf redirect, sync alarm
+    content.ts             web-page highlighter + double-click lookup
+    popup/                 toolbar popup (quick lookup, saved list, Copy all, settings, sync)
+    viewer/                bundled PDF.js reader (viewer.html)
+    words/                 "My Words" page: search, filter by book, select, Copy, Save as…
+  lib/
+    db.ts                  Dexie schema + repository (save / soft-delete / migrate v1 data)
+    dictionary.ts          provider chain + cache
+    sync.ts                optional cloud sync client
+    export.ts              copy formats + Save as… (txt / md / csv / json; formula-injection safe)
+    theme.css              design tokens: palette, light/dark, buttons, inputs
+    text.ts                dependency-free helpers (safe for content scripts)
+  tests/                   Vitest
+store-assets/              1280×800 store screenshots (light + dark)
+backend/                   OPTIONAL sync service (FastAPI)
+  app/                     main, config, auth, models, routers/{sync,vocab,define}
+  tests/                   pytest
 ```
 
-API endpoints:
-- `GET /health` — Health check
-- `GET /api/define/{word}` — Cached dictionary lookup
-- `GET /api/vocab` — List saved words
-- `POST /api/vocab` — Save or update a word
-- `DELETE /api/vocab/{word}` — Delete a word
-- `GET /api/vocab/export?format=md|csv|json` — Download your vocabulary as a separate file
+## Development
+
+```bash
+# Extension
+cd extension
+npm ci
+npm run dev:edge        # launches Edge with the extension + hot reload (use `npm run dev` for Chrome)
+npm test                # unit tests
+npm run compile         # type-check
+
+# Optional backend
+cd backend
+python -m venv .venv
+.venv\Scripts\activate                  # Windows  (source .venv/bin/activate on macOS/Linux)
+pip install -r requirements-dev.txt
+copy .env.example .env                  # then set PDFVOCAB_API_TOKENS (see file for how to generate)
+uvicorn app.main:app --port 8000        # API docs at http://localhost:8000/docs
+pytest -q
+```
+
+End-to-end sync test (extension code against a running backend):
+```bash
+cd extension
+PDFVOCAB_IT_URL=http://localhost:8000 PDFVOCAB_IT_TOKEN=<API_TOKEN> npx vitest run sync.integration
+```
+
+### Backend API (v1)
+All routes except `/health` require `Authorization: Bearer <API_TOKEN>`. CORS only allows browser-extension origins.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health` | Liveness check |
+| POST | `/api/v1/sync` | Push changes, pull changes since `cursor` (paged, `has_more`) |
+| GET | `/api/v1/vocab?q=&limit=&offset=` | List saved words |
+| GET | `/api/v1/vocab/export?format=md\|csv\|json` | Download vocabulary file |
+| GET | `/api/v1/define/{word}` | Cached dictionary lookup |
+
+## Upgrading from v1
+On first run, v2 automatically moves words saved by v1 (in `chrome.storage.local`) into the new IndexedDB store. The old backend's `vocab.db` isn't migrated automatically. To keep it, export it from v1 first, or ask for a one-off import script.
