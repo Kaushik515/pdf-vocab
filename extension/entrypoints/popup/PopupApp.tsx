@@ -1,57 +1,69 @@
 import React, { useEffect, useState } from "react";
-import { BookOpen, Download, ExternalLink, Search, Trash2 } from "lucide-react";
-import {
-  DEFAULT_SETTINGS,
-  ExtensionSettings,
-  SavedWord,
-  WordDefinition
-} from "../shared/types";
-import {
-  checkBackendHealth,
-  deleteVocabWord,
-  getLocalVocab,
-  getSettings,
-  lookupWord,
-  saveSettings,
-  saveVocabWord,
-  syncWithBackend
-} from "../shared/vocabService";
-import { downloadVocabFile } from "../shared/exportUtils";
+import { BookOpen, Check, Cloud, Copy, FileText, List, Plus, RefreshCw, Search, Settings, Trash2 } from "lucide-react";
+import { deleteWord, saveWord } from "@/lib/db";
+import { lookupWord } from "@/lib/dictionary";
+import { copyVocab } from "@/lib/export";
+import { getSettings, saveSettings } from "@/lib/settings";
+import { getLastSyncResult, resetSyncState, syncNow, type SyncResult } from "@/lib/sync";
+import { DEFAULT_SETTINGS, type ExtensionSettings, type WordDefinition } from "@/lib/types";
+import { useVocab } from "@/lib/useVocab";
 
 export const PopupApp: React.FC = () => {
-  const [vocab, setVocab] = useState<SavedWord[]>([]);
+  const vocab = useVocab();
   const [settings, setSettings] = useState<ExtensionSettings>(DEFAULT_SETTINGS);
-  const [backendOnline, setBackendOnline] = useState<boolean>(false);
-  const [query, setQuery] = useState<string>("");
+  const [query, setQuery] = useState("");
   const [lookupResult, setLookupResult] = useState<WordDefinition | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
-  const [lookingUp, setLookingUp] = useState<boolean>(false);
-  const [currentTabUrl, setCurrentTabUrl] = useState<string>("");
+  const [lookingUp, setLookingUp] = useState(false);
+  const [currentTabUrl, setCurrentTabUrl] = useState("");
+  const [showSettings, setShowSettings] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSync, setLastSync] = useState<SyncResult | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     void (async () => {
       const s = await getSettings();
       setSettings(s);
-      const local = await getLocalVocab();
-      setVocab(local);
-      const online = await checkBackendHealth(s.backendUrl);
-      setBackendOnline(online);
-      if (online) {
-        const synced = await syncWithBackend();
-        setVocab(synced);
-      }
-
+      setLastSync(await getLastSyncResult());
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (tab?.url) setCurrentTabUrl(tab.url);
+      if (s.syncEnabled) void runSync(s);
     })();
   }, []);
 
+  const updateSettings = async (next: Partial<ExtensionSettings>) => {
+    setSettings(await saveSettings(next));
+  };
+
+  const runSync = async (s: ExtensionSettings = settings) => {
+    setSyncing(true);
+    try {
+      setLastSync(await syncNow(s));
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   const handleOpenReader = () => {
-    const isPdf = currentTabUrl.split("?")[0].toLowerCase().endsWith(".pdf");
-    const target = isPdf
-      ? chrome.runtime.getURL(`viewer.html?file=${encodeURIComponent(currentTabUrl)}`)
-      : chrome.runtime.getURL("viewer.html");
+    const isPdf = (currentTabUrl.split(/[?#]/)[0] ?? "").toLowerCase().endsWith(".pdf");
+    const target = chrome.runtime.getURL(
+      isPdf ? `/viewer.html?file=${encodeURIComponent(currentTabUrl)}` : "/viewer.html"
+    );
     void chrome.tabs.create({ url: target });
+  };
+
+  const openMyWords = () => void chrome.tabs.create({ url: chrome.runtime.getURL("/words.html") });
+
+  const handleCopyAll = async () => {
+    if (vocab.length === 0) return;
+    try {
+      await copyVocab(vocab, "txt");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      openMyWords(); // clipboard blocked: fall back to the full page
+    }
   };
 
   const handleQuickLookup = async (e: React.FormEvent) => {
@@ -61,8 +73,7 @@ export const PopupApp: React.FC = () => {
     setLookupError(null);
     setLookupResult(null);
     try {
-      const def = await lookupWord(query);
-      setLookupResult(def);
+      setLookupResult(await lookupWord(query));
     } catch (err) {
       setLookupError(err instanceof Error ? err.message : "Lookup failed");
     } finally {
@@ -71,10 +82,9 @@ export const PopupApp: React.FC = () => {
   };
 
   const handleSaveResult = async () => {
-    if (!lookupResult) return;
-    const first = lookupResult.meanings[0];
-    if (!first) return;
-    const updated = await saveVocabWord({
+    const first = lookupResult?.meanings[0];
+    if (!lookupResult || !first) return;
+    await saveWord({
       word: lookupResult.word,
       meaning: first.definition,
       part_of_speech: first.partOfSpeech,
@@ -84,121 +94,188 @@ export const PopupApp: React.FC = () => {
       source_url: currentTabUrl,
       context_sentence: ""
     });
-    setVocab(updated);
     setLookupResult(null);
     setQuery("");
   };
 
-  const handleToggleAutoPdf = async (checked: boolean) => {
-    const next = await saveSettings({ autoOpenPdfs: checked });
-    setSettings(next);
-  };
+  const syncLabel = syncing ? "Syncing…" : lastSync?.ok ? "Synced" : "Sync issue";
 
   return (
     <div className="popup-shell">
       <header className="popup-header">
-        <div className="popup-brand">
-          <BookOpen size={17} color="#818cf8" />
-          <span>PDF Vocab</span>
+        <div className="brand">
+          <span className="brand-mark"><BookOpen size={15} /></span>
+          PDF Vocab
         </div>
-        <span className={`status-pill ${backendOnline ? "online" : ""}`}>
-          {backendOnline ? "FastAPI Connected" : "Offline / Local"}
-        </span>
+        <div className="header-actions">
+          {settings.syncEnabled && (
+            <span className={`pill ${lastSync?.ok ? "ok" : ""}`} title={lastSync?.error ?? "Cloud sync"}>
+              <Cloud size={11} /> {syncLabel}
+            </span>
+          )}
+          <button
+            className={`btn btn-ghost btn-icon ${showSettings ? "is-active" : ""}`}
+            onClick={() => setShowSettings((v) => !v)}
+            aria-label="Settings"
+            aria-expanded={showSettings}
+            title="Settings"
+          >
+            <Settings size={16} />
+          </button>
+        </div>
       </header>
 
+      {showSettings && (
+        <section className="settings-panel">
+          <label className="switch">
+            Open PDF links in PDF Vocab Reader
+            <input
+              type="checkbox"
+              checked={settings.autoOpenPdfs}
+              onChange={(e) => void updateSettings({ autoOpenPdfs: e.target.checked })}
+            />
+          </label>
+          <label className="switch">
+            Highlight saved words on web pages
+            <input
+              type="checkbox"
+              checked={settings.highlightOnWebPages}
+              onChange={(e) => void updateSettings({ highlightOnWebPages: e.target.checked })}
+            />
+          </label>
+
+          <details className="sync-details" open={settings.syncEnabled}>
+            <summary>Cloud sync <span className="muted">(optional, advanced)</span></summary>
+            <div className="sync-body">
+              <label className="switch">
+                Sync across devices
+                <input
+                  type="checkbox"
+                  checked={settings.syncEnabled}
+                  onChange={(e) => void updateSettings({ syncEnabled: e.target.checked })}
+                />
+              </label>
+              <input
+                className="input"
+                placeholder="Sync server URL"
+                value={settings.syncUrl}
+                onChange={(e) => setSettings({ ...settings, syncUrl: e.target.value })}
+                onBlur={() => void resetSyncState().then(() => updateSettings({ syncUrl: settings.syncUrl }))}
+              />
+              <input
+                className="input"
+                type="password"
+                placeholder="Sync token"
+                value={settings.syncToken}
+                onChange={(e) => setSettings({ ...settings, syncToken: e.target.value })}
+                onBlur={() => void updateSettings({ syncToken: settings.syncToken })}
+              />
+              <div className="row between">
+                <span className="muted small">
+                  {lastSync
+                    ? lastSync.ok
+                      ? `↑${lastSync.pushed} ↓${lastSync.pulled} · ${new Date(lastSync.at).toLocaleTimeString()}`
+                      : lastSync.error
+                    : "Not synced yet"}
+                </span>
+                <button className="btn btn-sm" disabled={!settings.syncEnabled || syncing} onClick={() => void runSync()}>
+                  <RefreshCw size={12} /> Sync now
+                </button>
+              </div>
+            </div>
+          </details>
+        </section>
+      )}
+
       <section className="popup-actions">
-        <button className="btn btn-primary" onClick={handleOpenReader}>
-          <ExternalLink size={14} />
-          Open PDF Vocab Reader
+        <button className="btn btn-primary btn-block" onClick={handleOpenReader}>
+          <FileText size={15} />
+          Open PDF Reader
         </button>
 
-        <form className="row" onSubmit={(e) => void handleQuickLookup(e)}>
-          <input
-            className="input"
-            placeholder="Look up a word..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <button className="btn" type="submit" disabled={lookingUp}>
+        <form onSubmit={(e) => void handleQuickLookup(e)}>
+          <div className="search-field">
             <Search size={14} />
-          </button>
+            <input
+              placeholder="Look up any word…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Look up a word"
+            />
+            {lookingUp && <span className="spinner" aria-label="Looking up" />}
+          </div>
         </form>
 
-        {lookupError && (
-          <div style={{ color: "#fca5a5", fontSize: 12 }}>{lookupError}</div>
-        )}
+        {lookupError && <div className="error-text">{lookupError}</div>}
 
         {lookupResult && (
-          <div className="lookup-result">
-            <div style={{ fontWeight: 700, marginBottom: 4 }}>
-              {lookupResult.word} {lookupResult.phonetic}
+          <div className="lookup-card">
+            <div className="lookup-card-head">
+              <span className="word-text lookup-card-word">{lookupResult.word}</span>
+              {lookupResult.phonetic && <span className="muted small">{lookupResult.phonetic}</span>}
+              {lookupResult.meanings[0]?.partOfSpeech && (
+                <span className="pos-tag">{lookupResult.meanings[0].partOfSpeech}</span>
+              )}
             </div>
-            <div style={{ color: "#cbd5e1", marginBottom: 8 }}>
-              {lookupResult.meanings[0]?.definition}
-            </div>
-            <button
-              className="btn btn-primary"
-              style={{ width: "100%" }}
-              onClick={() => void handleSaveResult()}
-            >
-              Save Word
+            <p className="lookup-card-meaning">{lookupResult.meanings[0]?.definition}</p>
+            <button className="btn btn-primary btn-block" onClick={() => void handleSaveResult()}>
+              <Plus size={14} /> Save word
             </button>
           </div>
         )}
       </section>
 
-      <main className="vocab-list">
-        {vocab.length === 0 ? (
-          <div style={{ color: "#94a3b8", fontSize: 12, textAlign: "center", marginTop: 32 }}>
-            No saved words yet. Open a PDF in the PDF Vocab Reader and select any word!
+      <section className="saved-section">
+        <div className="saved-head">
+          <div>
+            <h2>Saved words <span className="pill count">{vocab.length}</span></h2>
+            <p className="muted small">Kept automatically. Copy whenever you're done reading.</p>
           </div>
-        ) : (
-          vocab.map((w) => (
-            <div key={w.word} className="vocab-item">
-              <div className="vocab-item-top">
-                <span className="vocab-item-word">{w.word}</span>
+          <div className="saved-actions">
+            <button
+              className="btn btn-sm"
+              onClick={() => void handleCopyAll()}
+              disabled={vocab.length === 0}
+              title="Copy all words with meanings. Paste anywhere."
+            >
+              {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copied" : "Copy all"}
+            </button>
+            <button className="btn btn-sm" onClick={openMyWords} title="See all words, copy a selection or save to a file">
+              <List size={13} /> My Words
+            </button>
+          </div>
+        </div>
+
+        <main className="vocab-list">
+          {vocab.length === 0 ? (
+            <div className="empty-hint">
+              <BookOpen size={22} />
+              <p>No saved words yet.</p>
+              <p className="muted small">Open a PDF, select a word you don't know and click <b>Save</b>.</p>
+            </div>
+          ) : (
+            vocab.map((w) => (
+              <article key={w.id} className="vocab-item">
+                <div className="vocab-item-body">
+                  <div className="vocab-item-top">
+                    <span className="word-text">{w.word}</span>
+                    {w.part_of_speech && <span className="pos-tag">{w.part_of_speech}</span>}
+                  </div>
+                  <div className="vocab-item-meaning">{w.meaning}</div>
+                </div>
                 <button
-                  className="btn"
-                  style={{ padding: "3px 6px" }}
-                  onClick={() => void deleteVocabWord(w.word).then(setVocab)}
+                  className="btn btn-ghost btn-icon danger delete-btn"
+                  onClick={() => void deleteWord(w.word)}
+                  aria-label={`Delete ${w.word}`}
                   title="Delete"
                 >
-                  <Trash2 size={12} />
+                  <Trash2 size={14} />
                 </button>
-              </div>
-              <div className="vocab-item-meaning">{w.meaning}</div>
-            </div>
-          ))
-        )}
-      </main>
-
-      <footer className="popup-footer">
-        <label className="toggle-label">
-          <input
-            type="checkbox"
-            checked={settings.autoOpenPdfs}
-            onChange={(e) => void handleToggleAutoPdf(e.target.checked)}
-          />
-          Auto-open PDFs
-        </label>
-
-        <div className="row">
-          <button
-            className="btn"
-            onClick={() => downloadVocabFile(vocab, "md")}
-            title="Export Markdown"
-          >
-            <Download size={12} /> .md
-          </button>
-          <button
-            className="btn"
-            onClick={() => downloadVocabFile(vocab, "csv")}
-            title="Export CSV"
-          >
-            <Download size={12} /> .csv
-          </button>
-        </div>
-      </footer>
+              </article>
+            ))
+          )}
+        </main>
+      </section>
     </div>
   );
 };

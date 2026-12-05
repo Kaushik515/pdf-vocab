@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { PopupApp } from "./PopupApp";
+import "@/lib/theme.css";
 import "./popup.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

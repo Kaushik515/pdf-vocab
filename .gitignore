@@ -1,21 +1,25 @@
 # Node / Extension
 node_modules/
-extension/node_modules/
-# Note: keep extension/dist ignored or committed? Usually ignored in GitHub repos,
-# or users build via `npm run build`. Let's ignore node_modules and Python venvs.
-extension/dist/
+extension/.output/
+extension/.wxt/
+extension/stats.html
 *.local
 
 # Python / Backend
 __pycache__/
 *.py[cod]
-*$py.class
 .venv/
 venv/
-env/
 backend/data/
 *.db
+*.db-*
 *.sqlite3
+.pytest_cache/
+
+# Secrets
+.env
+.env.*
+!.env.example
 
 # OS / Editor
 .DS_Store

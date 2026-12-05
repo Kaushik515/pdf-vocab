@@ -3,7 +3,11 @@ import * as pdfjsLib from "pdfjs-dist";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import {
   BookOpen,
-  Download,
+  Check,
+  Copy,
+  List,
+  Plus,
+  Save,
   FileUp,
   PanelRightClose,
   PanelRightOpen,
@@ -13,16 +17,12 @@ import {
   ZoomIn,
   ZoomOut
 } from "lucide-react";
-import { SavedWord, WordDefinition } from "../shared/types";
-import {
-  deleteVocabWord,
-  getLocalVocab,
-  lookupWord,
-  normalizeWord,
-  saveVocabWord,
-  syncWithBackend
-} from "../shared/vocabService";
-import { downloadVocabFile } from "../shared/exportUtils";
+import { deleteWord, saveWord } from "@/lib/db";
+import { lookupWord } from "@/lib/dictionary";
+import { copyVocab, defaultFileName, saveVocabFile, type ExportFormat } from "@/lib/export";
+import { escapeRegExp, normalizeWord } from "@/lib/text";
+import type { SavedWord, WordDefinition } from "@/lib/types";
+import { useVocab } from "@/lib/useVocab";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -40,10 +40,6 @@ interface LookupState {
   error: string | null;
   definition: WordDefinition | null;
   selectedIndex: number;
-}
-
-function escapeRegExp(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function applyHighlightsToTextLayer(
@@ -105,11 +101,32 @@ export const ViewerApp: React.FC = () => {
   const [docUrl, setDocUrl] = useState<string>("");
   const [scale, setScale] = useState<number>(1.35);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [vocab, setVocab] = useState<SavedWord[]>([]);
+  const vocab = useVocab();
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [hoverState, setHoverState] = useState<HoverState | null>(null);
   const [lookup, setLookup] = useState<LookupState | null>(null);
+
+  const [copied, setCopied] = useState(false);
+
+  // Same preference key as the My Words page (extension pages share localStorage).
+  const savedFormat = (): ExportFormat =>
+    (localStorage.getItem("pdfvocab.saveFormat") as ExportFormat | null) ?? "txt";
+
+  const openMyWords = () => {
+    const q = docTitle && docTitle !== "No PDF loaded" ? `?source=${encodeURIComponent(docTitle)}` : "";
+    void chrome.tabs.create({ url: chrome.runtime.getURL(`/words.html${q}`) });
+  };
+
+  const handleCopyAll = async () => {
+    try {
+      await copyVocab(vocab, "txt");
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch (err) {
+      console.warn("[pdf-vocab] clipboard write failed", err);
+    }
+  };
 
   const pagesContainerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -121,21 +138,6 @@ export const ViewerApp: React.FC = () => {
     }
     return map;
   }, [vocab]);
-
-  useEffect(() => {
-    getLocalVocab().then(setVocab);
-    syncWithBackend().then(setVocab);
-
-    const onStorageChange = (
-      changes: Record<string, chrome.storage.StorageChange>
-    ) => {
-      if (changes.pdf_vocab_words?.newValue) {
-        setVocab(changes.pdf_vocab_words.newValue as SavedWord[]);
-      }
-    };
-    chrome.storage.onChanged.addListener(onStorageChange);
-    return () => chrome.storage.onChanged.removeListener(onStorageChange);
-  }, []);
 
   const loadPdfFromUrl = useCallback(async (url: string) => {
     setLoadError(null);
@@ -198,6 +200,8 @@ export const ViewerApp: React.FC = () => {
         wrapper.className = "pdf-page-wrapper";
         wrapper.style.width = `${viewport.width}px`;
         wrapper.style.height = `${viewport.height}px`;
+        // PDF.js text layer sizes every text run from this variable (see viewer.css).
+        wrapper.style.setProperty("--total-scale-factor", String(scale));
 
         const canvas = document.createElement("canvas");
         const outputScale = window.devicePixelRatio || 1;
@@ -209,7 +213,7 @@ export const ViewerApp: React.FC = () => {
         const ctx = canvas.getContext("2d");
         if (ctx) {
           ctx.setTransform(outputScale, 0, 0, outputScale, 0, 0);
-          await page.render({ canvasContext: ctx, viewport }).promise;
+          await page.render({ canvas, canvasContext: ctx, viewport }).promise;
         }
 
         const textLayerDiv = document.createElement("div");
@@ -274,6 +278,7 @@ export const ViewerApp: React.FC = () => {
   const triggerLookup = async (rawText: string, x: number, y: number) => {
     const word = normalizeWord(rawText);
     if (!word || word.includes(" ")) return;
+    setHoverState(null); // don't leave the saved-word tooltip behind the lookup popover
 
     setLookup({
       word,
@@ -331,7 +336,7 @@ export const ViewerApp: React.FC = () => {
       lookup.definition.meanings[0];
     if (!chosen) return;
 
-    const updated = await saveVocabWord({
+    await saveWord({
       word: lookup.definition.word,
       meaning: chosen.definition,
       part_of_speech: chosen.partOfSpeech,
@@ -341,13 +346,11 @@ export const ViewerApp: React.FC = () => {
       source_url: docUrl,
       context_sentence: ""
     });
-    setVocab(updated);
     setLookup(null);
   };
 
   const handleDeleteWord = async (word: string) => {
-    const updated = await deleteVocabWord(word);
-    setVocab(updated);
+    await deleteWord(word);
   };
 
   const filteredVocab = useMemo(() => {
@@ -378,10 +381,11 @@ export const ViewerApp: React.FC = () => {
       <header className="toolbar">
         <div className="toolbar-group">
           <div className="brand">
-            <BookOpen size={18} color="#818cf8" />
+            <span className="brand-mark"><BookOpen size={15} /></span>
             <span>PDF Vocab</span>
             <span className="brand-badge">Reader</span>
           </div>
+          <span className="toolbar-divider" />
           <span className="doc-title" title={docTitle}>
             {docTitle}
           </span>
@@ -398,39 +402,39 @@ export const ViewerApp: React.FC = () => {
               if (file) void loadPdfFromFile(file);
             }}
           />
-          <button
-            className="btn btn-primary"
-            onClick={() => fileInputRef.current?.click()}
-          >
+          <div className="zoom-group" role="group" aria-label="Zoom">
+            <button
+              className="btn"
+              onClick={() => setScale((s) => Math.max(0.6, +(s - 0.15).toFixed(2)))}
+              title="Zoom out"
+              aria-label="Zoom out"
+            >
+              <ZoomOut size={15} />
+            </button>
+            <span className="zoom-level">{Math.round(scale * 100)}%</span>
+            <button
+              className="btn"
+              onClick={() => setScale((s) => Math.min(2.8, +(s + 0.15).toFixed(2)))}
+              title="Zoom in"
+              aria-label="Zoom in"
+            >
+              <ZoomIn size={15} />
+            </button>
+          </div>
+
+          <button className="btn" onClick={() => fileInputRef.current?.click()}>
             <FileUp size={15} />
             Open PDF
           </button>
 
           <button
-            className="btn"
-            onClick={() => setScale((s) => Math.max(0.6, +(s - 0.15).toFixed(2)))}
-            title="Zoom out"
-          >
-            <ZoomOut size={15} />
-          </button>
-          <span style={{ fontSize: 13, minWidth: 46, textAlign: "center" }}>
-            {Math.round(scale * 100)}%
-          </span>
-          <button
-            className="btn"
-            onClick={() => setScale((s) => Math.min(2.8, +(s + 0.15).toFixed(2)))}
-            title="Zoom in"
-          >
-            <ZoomIn size={15} />
-          </button>
-
-          <button
-            className="btn"
+            className={`btn ${sidebarOpen ? "" : "btn-primary"}`}
             onClick={() => setSidebarOpen((v) => !v)}
-            title="Toggle vocabulary sidebar"
+            title={sidebarOpen ? "Hide saved words" : "Show saved words"}
+            aria-pressed={sidebarOpen}
           >
             {sidebarOpen ? <PanelRightClose size={15} /> : <PanelRightOpen size={15} />}
-            Vocab ({vocab.length})
+            My words <span className="pill count">{vocab.length}</span>
           </button>
         </div>
       </header>
@@ -446,19 +450,17 @@ export const ViewerApp: React.FC = () => {
 
           {!pdfDoc && !loadError && (
             <div className="empty-state">
-              <h2>Open a PDF to start reading</h2>
+              <span className="empty-state-icon"><BookOpen size={26} /></span>
+              <h2>Open a book to start reading</h2>
               <p>
-                Select or double-click any word to look up its meaning and save it.
-                Saved words are highlighted in the PDF so you can hover over them
-                anytime to see their meaning inline.
+                Select any word you don't know to see its meaning, then save it.
+                Saved words are highlighted wherever they appear. Hover to recall the meaning.
               </p>
-              <button
-                className="btn btn-primary"
-                onClick={() => fileInputRef.current?.click()}
-              >
+              <button className="btn btn-primary" onClick={() => fileInputRef.current?.click()}>
                 <FileUp size={16} />
-                Choose PDF File (or drag &amp; drop here)
+                Choose a PDF
               </button>
+              <p className="hint muted">or drag &amp; drop a PDF file anywhere on this page</p>
             </div>
           )}
 
@@ -468,40 +470,43 @@ export const ViewerApp: React.FC = () => {
         {sidebarOpen && (
           <aside className="sidebar">
             <div className="sidebar-header">
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <Search size={14} color="#94a3b8" />
+              <h2 className="sidebar-title">
+                Saved words <span className="pill count">{vocab.length}</span>
+              </h2>
+              <p className="sidebar-sub">Kept automatically. Copy whenever you're done.</p>
+              <div className="search-field">
+                <Search size={14} />
                 <input
-                  className="sidebar-search"
-                  placeholder="Search saved words..."
+                  placeholder="Search saved words…"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  aria-label="Search saved words"
                 />
               </div>
             </div>
 
             <div className="sidebar-list">
               {filteredVocab.length === 0 ? (
-                <p style={{ color: "#94a3b8", fontSize: 13, padding: 8 }}>
-                  No saved words yet. Double-click or select any word in the PDF to look it up and save it.
+                <p className="sidebar-empty">
+                  {vocab.length === 0
+                    ? "No saved words yet. Select any word in the PDF to look it up and save it."
+                    : "No words match your search."}
                 </p>
               ) : (
                 filteredVocab.map((item) => (
-                  <div key={item.word} className="vocab-card">
+                  <div key={item.id} className="vocab-card">
                     <div className="vocab-card-top">
                       <span className="vocab-card-word">
                         {item.word}{" "}
-                        {item.part_of_speech && (
-                          <span style={{ fontSize: 11, color: "#94a3b8", fontWeight: 400 }}>
-                            ({item.part_of_speech})
-                          </span>
-                        )}
+                        {item.part_of_speech && <span className="pos-tag">{item.part_of_speech}</span>}
                       </span>
                       <button
-                        className="btn btn-sm"
+                        className="btn btn-ghost btn-icon danger delete-btn"
                         onClick={() => void handleDeleteWord(item.word)}
                         title="Remove word"
+                        aria-label={`Remove ${item.word}`}
                       >
-                        <Trash2 size={12} />
+                        <Trash2 size={13} />
                       </button>
                     </div>
                     <div className="vocab-card-meaning">{item.meaning}</div>
@@ -513,21 +518,22 @@ export const ViewerApp: React.FC = () => {
             <div className="sidebar-footer">
               <button
                 className="btn btn-sm"
-                onClick={() => downloadVocabFile(vocab, "md")}
+                disabled={vocab.length === 0}
+                onClick={() => void handleCopyAll()}
+                title="Copy all saved words with meanings"
               >
-                <Download size={13} /> .md
+                {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copied" : "Copy all"}
               </button>
               <button
                 className="btn btn-sm"
-                onClick={() => downloadVocabFile(vocab, "csv")}
+                disabled={vocab.length === 0}
+                onClick={() => void saveVocabFile(vocab, savedFormat(), defaultFileName(savedFormat(), docTitle))}
+                title="Choose a folder and file name"
               >
-                <Download size={13} /> .csv
+                <Save size={13} /> Save as…
               </button>
-              <button
-                className="btn btn-sm"
-                onClick={() => downloadVocabFile(vocab, "json")}
-              >
-                <Download size={13} /> .json
+              <button className="btn btn-sm" onClick={openMyWords} title="Open the full word list">
+                <List size={13} /> My Words
               </button>
             </div>
           </aside>
@@ -568,7 +574,7 @@ export const ViewerApp: React.FC = () => {
               )}
             </div>
             <button
-              className="btn btn-sm"
+              className="btn btn-ghost btn-icon"
               onClick={() => setLookup(null)}
               aria-label="Close"
             >
@@ -576,8 +582,11 @@ export const ViewerApp: React.FC = () => {
             </button>
           </div>
 
-          {lookup.loading && <p style={{ color: "#94a3b8" }}>Looking up meaning...</p>}
-          {lookup.error && <p style={{ color: "#fca5a5" }}>{lookup.error}</p>}
+          {lookup.loading && <p className="lookup-status">Looking up meaning…</p>}
+          {lookup.error && <p className="error-text">{lookup.error}</p>}
+          {lookup.definition && lookup.definition.meanings.length > 1 && (
+            <p className="lookup-hint">Pick the meaning that fits your sentence, then save.</p>
+          )}
 
           {lookup.definition && (
             <>
@@ -590,19 +599,17 @@ export const ViewerApp: React.FC = () => {
                   {m.partOfSpeech && <div className="meaning-pos">{m.partOfSpeech}</div>}
                   <div>{m.definition}</div>
                   {m.example && (
-                    <div style={{ color: "#94a3b8", fontSize: 12, marginTop: 4 }}>
-                      “{m.example}”
-                    </div>
+                    <div className="meaning-example">“{m.example}”</div>
                   )}
                 </div>
               ))}
 
-              <button
-                className="btn btn-primary"
-                style={{ width: "100%", justifyContent: "center" }}
-                onClick={() => void handleSaveCurrentLookup()}
-              >
-                Save Word to Vocab
+              <button className="btn btn-primary lookup-save" onClick={() => void handleSaveCurrentLookup()}>
+                {vocabMap.has(lookup.word) ? (
+                  <><Check size={14} /> Update saved meaning</>
+                ) : (
+                  <><Plus size={14} /> Save word</>
+                )}
               </button>
             </>
           )}
