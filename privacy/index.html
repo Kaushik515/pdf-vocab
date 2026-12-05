@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy – PDF Vocab</title>
+  <meta name="description" content="Privacy policy for the PDF Vocab browser extension." />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #faf7f2; --surface: #ffffff; --border: #e4dccf;
+      --text: #2a2621; --muted: #6b6358; --accent: #1f6b66; --accent-soft: #e3f0ee;
+      --serif: "Iowan Old Style", Charter, Georgia, Cambria, serif;
+      --sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #171513; --surface: #211e1a; --border: #36312b;
+        --text: #eee7dc; --muted: #a89f92; --accent: #6cc2b6; --accent-soft: rgba(108,194,182,.14);
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.65 var(--sans); }
+    main {
+      max-width: 760px; margin: 40px auto; padding: 40px 44px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    }
+    @media (max-width: 820px) { main { margin: 0; border-radius: 0; border-width: 0 0 1px; padding: 28px 22px; } }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--accent); }
+    .brand span { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--accent); color: var(--surface); font-family: var(--serif); }
+    h1 { font-family: var(--serif); font-size: 34px; line-height: 1.2; margin: 18px 0 4px; }
+    h2 { font-family: var(--serif); font-size: 22px; margin: 34px 0 8px; }
+    .meta { color: var(--muted); font-size: 14px; margin: 0 0 24px; }
+    .summary { background: var(--accent-soft); border-radius: 10px; padding: 16px 20px; margin: 22px 0; }
+    .summary ul { margin: 6px 0 0; padding-left: 20px; }
+    table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 10px 0; }
+    th, td { text-align: left; vertical-align: top; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    a { color: var(--accent); }
+    code { font-size: 14px; }
+    footer { color: var(--muted); font-size: 13px; margin-top: 36px; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="brand"><span>V</span> PDF Vocab</div>
+  <h1>Privacy Policy</h1>
+  <p class="meta">Effective date: 5 December 2026 · Applies to the PDF Vocab browser extension (version 2.0 and later)</p>
+
+  <div class="summary">
+    <strong>In short</strong>
+    <ul>
+      <li>Your saved words stay <strong>in your browser</strong>, on your device.</li>
+      <li>We have <strong>no accounts, no analytics, no ads</strong>, and we don't sell or share data.</li>
+      <li>The only thing that leaves your device is <strong>the word you look up</strong>, which is sent to a public dictionary to get its meaning.</li>
+    </ul>
+  </div>
+
+  <h2>1. What the extension stores</h2>
+  <p>When you save a word, PDF Vocab stores it <strong>locally in your browser</strong> (IndexedDB), together with:</p>
+  <ul>
+    <li>the word, its meaning, part of speech, pronunciation and example;</li>
+    <li>the title and web address of the PDF or page where you saved it, so you can filter "My Words" by book;</li>
+    <li>the dates it was saved and last changed.</li>
+  </ul>
+  <p>Your settings (for example "Open PDF links in PDF Vocab Reader") are stored locally too. Recently looked-up definitions are cached locally for up to 30 days to make repeat lookups faster.</p>
+  <p>This data is <strong>not sent to us</strong>. We, the developers, cannot see it.</p>
+
+  <h2>2. What leaves your device</h2>
+  <table>
+    <thead><tr><th>When</th><th>What is sent</th><th>To whom</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>You look up a word</td>
+        <td>The single word you selected</td>
+        <td><a href="https://dictionaryapi.dev/" rel="noopener">dictionaryapi.dev</a>, and <a href="https://en.wiktionary.org/" rel="noopener">Wiktionary</a> if the first has no answer</td>
+      </tr>
+      <tr>
+        <td>You open a PDF from a website</td>
+        <td>A normal request to download that PDF</td>
+        <td>The website hosting the PDF (just as when your browser opens it)</td>
+      </tr>
+      <tr>
+        <td>Only if <em>you</em> turn on optional Cloud Sync</td>
+        <td>Your saved words and settings needed for sync</td>
+        <td>The sync server address <em>you</em> enter. It's off by default.</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>These dictionary services receive the word and standard technical information that any website receives (such as your IP address). Their own privacy policies apply.</p>
+
+  <h2>3. What we don't do</h2>
+  <ul>
+    <li>We don't collect or track your browsing history.</li>
+    <li>We don't read or store the text of the pages or PDFs you view. Saved-word highlighting happens inside your browser.</li>
+    <li>We don't use analytics, advertising or tracking tools.</li>
+    <li>We don't sell, rent or share your data.</li>
+  </ul>
+
+  <h2>4. Why the extension asks for its permissions</h2>
+  <table>
+    <thead><tr><th>Permission</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td><code>storage</code>, <code>unlimitedStorage</code></td><td>Keep your saved words and settings on your device, without the browser deleting them to free space.</td></tr>
+      <tr><td><code>contextMenus</code></td><td>Add "Look up &amp; Save" to the right-click menu.</td></tr>
+      <tr><td><code>alarms</code></td><td>Daily cleanup of the lookup cache, and optional Cloud Sync if you turn it on.</td></tr>
+      <tr><td>Access to websites</td><td>Highlight your saved words on pages you read, open <code>.pdf</code> links in the PDF Vocab Reader, and load the PDFs you open.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>5. Your control over your data</h2>
+  <ul>
+    <li><strong>See and export:</strong> open <em>My Words</em> to view everything, copy it, or save it to a file.</li>
+    <li><strong>Delete:</strong> remove any word from the list, or uninstall the extension to delete all of its data from your browser.</li>
+  </ul>
+  <p>Uninstalling deletes your saved words permanently, so save a backup file first if you want to keep them.</p>
+
+  <h2>6. Children</h2>
+  <p>PDF Vocab doesn't knowingly collect personal information from anyone, including children.</p>
+
+  <h2>7. Changes to this policy</h2>
+  <p>If this policy changes, we'll update this page and its effective date. Material changes will be mentioned in the extension's store listing.</p>
+
+  <h2>8. Contact</h2>
+  <p>Questions about privacy: <a href="mailto:kaushikkotha2412@gmail.com">kaushikkotha2412@gmail.com</a></p>
+
+  <footer>PDF Vocab is open source: <a href="https://github.com/Kaushik515/pdf-vocab" rel="noopener">github.com/Kaushik515/pdf-vocab</a></footer>
+</main>
+</body>
+</html>

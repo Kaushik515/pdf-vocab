@@ -1,0 +1,15 @@
+# Render Blueprint: hosts the privacy policy page (privacy/index.html) as a free static site.
+# The browser extension itself is NOT deployed here; it's published through the Chrome Web Store / Edge Add-ons.
+services:
+  - type: web
+    name: pdf-vocab-privacy
+    runtime: static
+    buildCommand: echo "No build needed"
+    staticPublishPath: ./privacy
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
